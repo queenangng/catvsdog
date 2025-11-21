@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>貓狗大戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap');
+
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            touch-action: none;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* 遊戲場景背景 */
+        .game-bg {
+            background: linear-gradient(to bottom, #A2D9F7 0%, #E0F7FA 55%, #B3E5C7 55%, #6CBF84 100%);
+        }
+
+        /* 牆壁 */
+        .wall {
+            background: repeating-linear-gradient(
+                45deg,
+                #8D6E63,
+                #8D6E63 10px,
+                #6D4C41 10px,
+                #6D4C41 20px
+            );
+            border-top: 4px solid #5D4037;
+            border-radius: 4px;
+        }
+
+        /* 動畫效果 */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-3px, 3px) rotate(-3deg); }
+            50% { transform: translate(3px, -3px) rotate(3deg); }
+            75% { transform: translate(-3px, 3px) rotate(-3deg); }
+        }
+        .shake-effect { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+
+        @keyframes heavyShake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+            10%, 30%, 50%, 70%, 90% { transform: translate(-8px, 8px) rotate(-8deg) scale(1.05); }
+            20%, 40%, 60%, 80% { transform: translate(8px, -8px) rotate(8deg) scale(1.05); }
+        }
+        .heavy-shake { animation: heavyShake 0.4s ease-in-out both; }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .spin-anim { animation: spin 0.5s linear infinite; }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-60px) scale(1.2); }
+        }
+        .damage-text {
+            position: absolute;
+            font-weight: 900;
+            text-shadow: 2px 2px 0 #fff;
+            animation: floatUp 1s ease-out forwards;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        /* 蓄力條樣式 */
+        .marker-triangle {
+            width: 0; height: 0;
+            border-left: 6px solid transparent;
+            border-right: 6px solid transparent;
+            border-top: 8px solid white;
+            position: absolute;
+            left: 50%; top: -2px;
+            transform: translateX(-50%);
+            z-index: 10;
+        }
+
+        /* 道具按鈕樣式 */
+        .tool-btn {
+            transition: all 0.2s;
+            box-shadow: 0 2px 0 #d97706;
+            border-radius: 0.75rem; 
+        }
+        .tool-btn:active { transform: translateY(2px) scale(0.98); box-shadow: none; }
+        .tool-btn.selected {
+            background-color: #fcd34d;
+            border-color: #d97706;
+            transform: translateY(-3px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        /* 開始頁面風格 */
+        .start-card {
+            background-color: white;
+            border-radius: 30px; 
+            padding: 30px 20px 40px 20px;
+            max-width: 380px;
+            width: 90%;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+            border: 8px solid #60a5fa; 
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            transform: scale(0.95);
+        }
+        .start-card-title {
+            font-size: 2.5rem; 
+            font-weight: 900;
+            color: #2563eb; 
+            margin-bottom: 30px;
+            text-shadow: 2px 2px #93c5fd; 
+            letter-spacing: 1px;
+        }
+        .rules-section {
+            background-color: white; 
+            border-radius: 15px; 
+            padding: 20px 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 5px 10px rgba(0, 0, 0, 0.05);
+        }
+        .rules-list li {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            margin-bottom: 15px;
+            text-align: left;
+            padding: 0 10px;
+        }
+        .rules-icon {
+            font-size: 1.8rem;
+            width: 35px;
+            height: 35px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+            border-radius: 50%;
+            color: white;
+        }
+        .start-button {
+            background: linear-gradient(to bottom, #ffeb3b, #fbc02d);
+            color: #333;
+            font-weight: 900;
+            font-size: 1.8rem;
+            padding: 1rem 3rem;
+            border-radius: 9999px;
+            box-shadow: 0 5px 0 #f59e0b; 
+            transition: transform 0.1s;
+        }
+        .start-button:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 0 #f59e0b;
+        }
+    </style>
+</head>
+<body class="game-bg w-screen h-screen flex flex-col justify-between relative overflow-hidden">
+
+    <!-- SVG 資源定義 -->
+    <template id="svg-assets-template">
+        <!-- 魚骨頭 -->
+        <svg id="fish-bone" viewBox="0 0 50 20" class="w-full h-full"><path d="M5,10 L45,10" stroke="#FFF" stroke-width="4" stroke-linecap="round"/><circle cx="5" cy="10" r="5" fill="#FFF"/><circle cx="15" cy="10" r="2" fill="#FFF"/><circle cx="25" cy="10" r="2" fill="#FFF"/><circle cx="35" cy="10" r="2" fill="#FFF"/><circle cx="45" cy="10" r="5" fill="#FFF"/></svg>
+        <!-- 骨頭 -->
+        <svg id="dog-bone" viewBox="0 0 50 20" class="w-full h-full"><path d="M10,10 L40,10" stroke="#FFF" stroke-width="8" stroke-linecap="round"/><circle cx="10" cy="6" r="5" fill="#FFF"/><circle cx="10" cy="14" r="5" fill="#FFF"/><circle cx="40" cy="6" r="5" fill="#FFF"/><circle cx="40" cy="14" r="5" fill="#FFF"/></svg>
+        <!-- 炸彈 -->
+        <svg id="bomb" viewBox="0 0 100 100" class="w-full h-full"><circle cx="50" cy="55" r="30" fill="#222"/><path d="M50,25 L50,10" stroke="#222" stroke-width="4" fill="none"/><path d="M50,10 L53,6 M50,10 L47,6 M50,10 L50,0" stroke="#FFD700" stroke-width="2"/></svg>
+    </template>
+
+    <!-- 規則開始頁面 -->
+    <div id="start-screen" class="fixed inset-0 bg-blue-100/80 z-[70] flex items-center justify-center backdrop-blur-sm">
+        <div class="start-card">
+            <div class="absolute top-4 left-4 w-12 h-12 rounded-full bg-yellow-200 opacity-70"></div>
+            <div class="absolute top-2 right-4 w-8 h-8 rounded-full bg-blue-200 opacity-70"></div>
+            
+            <h1 class="start-card-title">貓狗大戰</h1>
+            
+            <div class="rules-section">
+                <ul class="rules-list">
+                    <li>
+                        <div class="rules-icon bg-yellow-500">
+                            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M11 3a1 1 0 10-2 0v3a1 1 0 102 0V3zM16.707 6.293a1 1 0 10-1.414-1.414l-1 1a1 1 0 101.414 1.414l1-1zM19 9h-3a1 1 0 100 2h3a1 1 0 100-2zM15.707 14.707a1 1 0 101.414-1.414l-1-1a1 1 0 10-1.414 1.414l1 1zM11 17a1 1 0 10-2 0v3a1 1 0 102 0v-3zM4.293 14.707a1 1 0 10-1.414-1.414l-1 1a1 1 0 101.414 1.414l1-1zM1 11h3a1 1 0 100-2H1a1 1 0 100 2zM4.293 6.293a1 1 0 101.414-1.414l-1-1a1 1 0 10-1.414 1.414l1 1z"/></svg>
+                        </div>
+                        <div>
+                            <span class="font-bold text-gray-800 text-lg">按住螢幕蓄力</span>
+                            <span class="text-gray-500 text-sm block">隨意按任何位置</span>
+                        </div>
+                    </li>
+                    <li>
+                        <div class="rules-icon bg-green-500">
+                            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-7-9a1 1 0 000 2h3.586L9 14.586A1 1 0 0010.414 16L13 13.414l1.586 1.586A1 1 0 0016 14.586L10.414 9A1 1 0 009 7.586L7.414 6L8 5.414A1 1 0 006.586 4L4 6.586 5.414 8A1 1 0 004 9.414L2 7.414A1 1 0 002 9zM10 7a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                        </div>
+                        <div>
+                            <span class="font-bold text-gray-800 text-lg">鬆開手指發射</span>
+                            <span class="text-gray-500 text-sm block">看準時機放手</span>
+                        </div>
+                    </li>
+                    <li class="mb-0">
+                        <div class="rules-icon bg-blue-500">
+                             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path d="M15 10a5 5 0 00-5-5H6a1 1 0 000 2h4a3 3 0 110 6H6a1 1 0 100 2h4a5 5 0 005-5z"/></svg>
+                        </div>
+                        <div>
+                            <span class="font-bold text-gray-800 text-lg">留意風向</span>
+                            <span class="text-gray-500 text-sm block">風會影響落點</span>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+
+            <button onclick="game.startGame()" class="start-button">
+                開始戰鬥
+            </button>
+        </div>
+    </div>
+
+    <!-- 遊戲 UI 層 -->
+    <div class="absolute top-0 left-0 w-full p-2 z-50 pointer-events-none">
+        
+        <!-- 血量與風向 -->
+        <div class="flex justify-between items-start max-w-5xl mx-auto w-full gap-2">
+            <!-- 玩家 (左) -->
+            <div class="flex flex-col items-center w-[40%] pointer-events-auto">
+                <div class="w-full bg-gray-200 rounded-full h-4 border-2 border-gray-600 overflow-hidden relative shadow-inner">
+                    <div id="cat-health" class="bg-gradient-to-r from-green-300 to-green-500 h-full w-full transition-all duration-300"></div>
+                </div>
+                <div class="flex justify-between w-full px-1 items-center">
+                    <span class="font-bold text-gray-700 text-sm mt-1 flex items-center gap-1">
+                        <div class="w-6 h-6 inline-block rounded-full border-2 border-blue-400 overflow-hidden bg-white">
+                           <svg viewBox="0 0 100 100" class="w-full h-full"><circle cx="50" cy="50" r="40" fill="#fff" stroke="#333" stroke-width="5"/><path d="M30,30 L20,10 L50,25 L80,10 L70,30" fill="#fff" stroke="#333" stroke-width="5"/></svg>
+                        </div>
+                        喵喵
+                    </span>
+                    <span id="cat-hp-text" class="font-bold text-green-700 text-sm mt-1">100</span>
+                </div>
+                
+                <!-- 道具欄 -->
+                <div class="flex gap-2 mt-3 items-start justify-start w-full flex-wrap">
+                    <button id="btn-bomb" onclick="game.toggleTool('bomb')" class="tool-btn w-10 h-10 bg-yellow-100 border-4 border-yellow-500 shadow-lg flex items-center justify-center text-xl hover:bg-yellow-200 flex-shrink-0 relative">
+                        💣
+                        <div id="count-bomb" class="bg-red-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center absolute top-[-6px] right-[-6px] border border-white">2</div>
+                    </button>
+                    <button id="btn-double" onclick="game.toggleTool('double')" class="tool-btn w-10 h-10 bg-blue-100 border-4 border-blue-400 shadow-lg flex items-center justify-center text-xl hover:bg-blue-200 flex-shrink-0 relative">
+                        🐟
+                        <div id="count-double" class="bg-red-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center absolute top-[-6px] right-[-6px] border border-white">2</div>
+                    </button>
+                    <button id="btn-heal" onclick="game.useHeal()" class="tool-btn w-10 h-10 bg-pink-100 border-4 border-pink-400 shadow-lg flex items-center justify-center text-xl hover:bg-pink-200 flex-shrink-0 relative">
+                        💊
+                        <div id="count-heal" class="bg-red-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center absolute top-[-6px] right-[-6px] border border-white">2</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 風向 (中) -->
+            <div class="flex flex-col items-center bg-white/60 p-2 rounded-xl backdrop-blur-md border border-white shadow-lg mx-2 flex-shrink-0">
+                <span class="text-xs font-black text-gray-500 uppercase tracking-wider">Wind</span>
+                <div class="flex items-center gap-1 mt-0">
+                    <span id="wind-arrow" class="text-2xl font-black text-blue-600 transition-transform duration-500">➤</span>
+                    <span id="wind-value" class="font-mono font-black text-xl text-gray-700">0</span>
+                </div>
+            </div>
+
+            <!-- 電腦 (右) -->
+            <div class="flex flex-col items-center w-[40%]">
+                <div class="w-full bg-gray-200 rounded-full h-4 border-2 border-gray-600 overflow-hidden relative shadow-inner">
+                    <div id="dog-health" class="bg-gradient-to-r from-red-300 to-red-500 h-full w-full transition-all duration-300"></div>
+                </div>
+                <div class="flex justify-between w-full px-1 items-center">
+                    <span id="dog-hp-text" class="font-bold text-red-700 text-sm mt-1">100</span>
+                    <span class="font-bold text-gray-700 text-sm mt-1 flex items-center gap-1">
+                        旺財
+                         <div class="w-6 h-6 inline-block rounded-full border-2 border-red-400 overflow-hidden bg-white">
+                            <svg viewBox="0 0 100 100" class="w-full h-full"><circle cx="50" cy="50" r="40" fill="#D7CCC8" stroke="#333" stroke-width="5"/><path d="M10,40 C10,20 30,30 30,50" fill="#8D6E63" stroke="#333" stroke-width="5"/><path d="M90,40 C90,20 70,30 70,50" fill="#8D6E63" stroke="#333" stroke-width="5"/></svg>
+                        </div>
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 蓄力條 -->
+        <div id="power-container" class="max-w-md mx-auto mt-8 relative opacity-0 transition-opacity duration-200">
+            <div class="text-center font-black text-blue-700 drop-shadow-md mb-1 tracking-wider text-lg">按住螢幕蓄力</div>
+            <div class="h-8 bg-white/70 rounded-full border-4 border-blue-300 relative overflow-hidden backdrop-blur-sm shadow-xl">
+                <div class="marker-triangle"></div>
+                <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-blue-300/40 transform -translate-x-1/2 z-0"></div>
+                <div id="power-bar" class="h-full bg-gradient-to-r from-yellow-300 via-orange-400 to-red-500 w-0"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲場景 -->
+    <!-- 牆壁 -->
+    <div class="absolute left-1/2 bottom-0 w-4 h-32 md:h-48 wall transform -translate-x-1/2 z-10 shadow-xl"></div>
+
+    <div id="game-area" class="absolute inset-0 w-full h-full overflow-hidden pointer-events-none">
+        
+        <!-- 貓咪 (美觀版) -->
+        <div id="cat-container" class="character-container absolute bottom-[18%] left-[10%] w-24 h-24 md:w-32 md:h-32 transition-transform duration-200 pointer-events-auto cursor-pointer z-20">
+            <div id="cat-svg-wrapper" class="w-full h-full">
+                <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-xl">
+                    <!-- 身體 (圓潤白) -->
+                    <path d="M20,90 Q10,60 50,55 Q90,60 80,90 Z" fill="#fff" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+                    <!-- 頭部 -->
+                    <ellipse cx="50" cy="55" rx="35" ry="30" fill="#fff" stroke="#333" stroke-width="2.5"/>
+                    <!-- 耳朵 (尖) -->
+                    <path d="M25,35 L15,10 L40,25" fill="#fff" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M25,35 L22,20 L35,30" fill="#FFC0CB" stroke="none"/> 
+                    <path d="M75,35 L85,10 L60,25" fill="#fff" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M75,35 L78,20 L65,30" fill="#FFC0CB" stroke="none"/> 
+                    
+                    <!-- 臉部特徵 -->
+                    <g id="cat-face-normal">
+                        <circle cx="35" cy="50" r="4" fill="#333"/>
+                        <circle cx="65" cy="50" r="4" fill="#333"/>
+                        <ellipse cx="50" cy="58" rx="3" ry="2" fill="#FFC0CB"/> <!-- 鼻 -->
+                        <path d="M42,62 Q50,68 58,62" fill="none" stroke="#333" stroke-width="2"/> <!-- 嘴 -->
+                        <line x1="20" y1="55" x2="5" y2="50" stroke="#333" stroke-width="1.5"/>
+                        <line x1="20" y1="60" x2="5" y2="60" stroke="#333" stroke-width="1.5"/>
+                        <line x1="80" y1="55" x2="95" y2="50" stroke="#333" stroke-width="1.5"/>
+                        <line x1="80" y1="60" x2="95" y2="60" stroke="#333" stroke-width="1.5"/>
+                    </g>
+                    <!-- 受傷 -->
+                    <g id="cat-face-hurt" style="display: none;">
+                        <path d="M30,45 L40,55 M40,45 L30,55" stroke="#333" stroke-width="2.5"/>
+                        <path d="M60,45 L70,55 M70,45 L60,55" stroke="#333" stroke-width="2.5"/>
+                        <path d="M45,65 Q50,55 55,65" fill="none" stroke="#333" stroke-width="2.5"/>
+                    </g>
+                    <!-- 膠布 -->
+                    <g id="cat-bandage" style="display: none;" transform="translate(35, 25) rotate(-10)">
+                        <rect x="0" y="0" width="25" height="10" rx="2" ry="2" fill="#FFCDD2" stroke="#E57373" stroke-width="1"/>
+                        <rect x="8" y="3" width="9" height="4" fill="#E57373" rx="1" ry="1"/>
+                    </g>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 狗狗 (重繪修正版) -->
+        <div id="dog-container" class="character-container absolute bottom-[18%] right-[10%] w-24 h-24 md:w-32 md:h-32 transition-transform duration-200 z-20">
+            <div id="dog-svg-wrapper" class="w-full h-full">
+                <svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-xl transform scale-x-[-1]">
+                    <!-- 身體 (棕色) -->
+                    <path d="M25,95 C15,70 20,50 50,50 C80,50 85,70 75,95 Z" fill="#A1887F" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+                    <!-- 頭部 -->
+                    <circle cx="50" cy="50" r="32" fill="#D7CCC8" stroke="#333" stroke-width="2.5"/>
+                    
+                    <!-- 垂耳 (自然下垂) -->
+                    <path d="M18,40 C10,50 15,75 30,65 L28,45 Z" fill="#8D6E63" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M82,40 C90,50 85,75 70,65 L72,45 Z" fill="#8D6E63" stroke="#333" stroke-width="2.5" stroke-linejoin="round"/>
+
+                    <!-- 尾巴 -->
+                    <path d="M75,85 C85,70 75,55 90,60" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"/>
+
+                    <!-- 臉部 (更可愛) -->
+                    <g id="dog-face-normal">
+                        <circle cx="35" cy="45" r="4" fill="#333"/>
+                        <circle cx="65" cy="45" r="4" fill="#333"/>
+                        <!-- 白色口鼻區 -->
+                        <ellipse cx="50" cy="60" rx="12" ry="8" fill="#EFEBE9"/>
+                        <ellipse cx="50" cy="56" rx="5" ry="3" fill="#333"/> <!-- 鼻 -->
+                        <path d="M50,59 L50,64" stroke="#333" stroke-width="2"/>
+                        <path d="M45,64 Q50,68 55,64" fill="none" stroke="#333" stroke-width="2"/>
+                    </g>
+                    <!-- 受傷 -->
+                    <g id="dog-face-hurt" style="display: none;">
+                         <path d="M33,40 L43,50 M43,40 L33,50" stroke="#333" stroke-width="2.5"/>
+                        <path d="M57,40 L67,50 M67,40 L57,50" stroke="#333" stroke-width="2.5"/>
+                        <path d="M42,70 Q50,60 58,70" fill="none" stroke="#333" stroke-width="2"/>
+                    </g>
+                    <!-- 膠布 -->
+                    <g id="dog-bandage" style="display: none;" transform="translate(45, 25) rotate(20)">
+                        <rect x="0" y="0" width="25" height="10" rx="2" ry="2" fill="#FFCDD2" stroke="#E57373" stroke-width="1"/>
+                        <rect x="8" y="3" width="9" height="4" fill="#E57373" rx="1" ry="1"/>
+                    </g>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 投擲物容器 -->
+        <div id="projectiles-layer" class="absolute inset-0 w-full h-full z-30"></div>
+    </div>
+
+    <!-- 結算畫面 -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black/70 hidden z-[60] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-sm mx-4 border-4 border-blue-400">
+            <h2 id="result-title" class="text-5xl font-black mb-4 text-blue-600 tracking-widest">獲勝!</h2>
+            <div id="result-emoji" class="text-7xl mb-6 animate-pulse">🐱👑</div>
+            <p class="text-gray-600 mb-8 font-bold text-lg">打得漂亮！再來一場吧？</p>
+            <button onclick="game.resetGame()" class="start-button mx-auto">
+                重新開始
+            </button>
+        </div>
+    </div>
+
+    <script>
+        
+        let SVG_ASSETS = {}; 
+
+        const GRAVITY = 0.5;
+        const CHARGE_SPEED = 1.5;
+        const WIND_SCALE = 0.25;
+
+        // 投擲物類別
+        class Projectile {
+            constructor(x, y, vx, vy, type, owner, damageScale = 1) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.type = type; 
+                this.owner = owner; 
+                this.damageScale = damageScale;
+                this.active = true;
+                
+                this.el = document.createElement('div');
+                this.el.className = 'absolute w-8 h-8 spin-anim z-30';
+                
+                // 設定外觀
+                if (type === 'bomb') {
+                    this.el.innerHTML = SVG_ASSETS.bomb;
+                    this.el.style.width = '40px';
+                    this.el.style.height = '40px';
+                } else {
+                    this.el.innerHTML = owner === 'PLAYER' ? SVG_ASSETS.fishBone : SVG_ASSETS.dogBone;
+                }
+
+                this.updatePosition();
+                document.getElementById('projectiles-layer').appendChild(this.el);
+            }
+
+            update() {
+                if (!this.active) return;
+
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy -= GRAVITY;
+
+                this.updatePosition();
+
+                if (this.y < -50 || this.x < -100 || this.x > window.innerWidth + 100) {
+                    this.destroy();
+                    return 'MISS';
+                }
+                return 'FLYING';
+            }
+
+            updatePosition() {
+                this.el.style.left = `${this.x}px`;
+                this.el.style.bottom = `${this.y}px`;
+            }
+
+            destroy() {
+                this.active = false;
+                if (this.el.parentNode) {
+                    this.el.parentNode.removeChild(this.el);
+                }
+            }
+            
+            getRect() {
+                return this.el.getBoundingClientRect();
+            }
+        }
+
+        class CatVsDogGame {
+            constructor() {
+                this.state = 'INIT'; 
+                this.turn = 'PLAYER';
+                this.wind = 0;
+                this.power = 0;
+                this.chargeDirection = 1;
+                this.health = { player: 100, cpu: 100 };
+                this.inventory = { bomb: 2, double: 2, heal: 2 };
+                this.activeTool = null; 
+                this.projectiles = []; 
+
+                this.els = {
+                    cat: document.getElementById('cat-container'),
+                    dog: document.getElementById('dog-container'),
+                    powerBar: document.getElementById('power-bar'),
+                    powerContainer: document.getElementById('power-container'),
+                    catHealth: document.getElementById('cat-health'),
+                    dogHealth: document.getElementById('dog-health'),
+                    catHpText: document.getElementById('cat-hp-text'),
+                    dogHpText: document.getElementById('dog-hp-text'),
+                    windArrow: document.getElementById('wind-arrow'),
+                    windValue: document.getElementById('wind-value'),
+                    modal: document.getElementById('game-over-modal'),
+                    startScreen: document.getElementById('start-screen'),
+                    resultTitle: document.getElementById('result-title'),
+                    resultEmoji: document.getElementById('result-emoji'),
+                    btns: {
+                        bomb: document.getElementById('btn-bomb'),
+                        double: document.getElementById('btn-double'),
+                        heal: document.getElementById('btn-heal')
+                    },
+                    counts: {
+                        bomb: document.getElementById('count-bomb'),
+                        double: document.getElementById('count-double'),
+                        heal: document.getElementById('count-heal')
+                    },
+                    catBandage: document.getElementById('cat-bandage'),
+                    dogBandage: document.getElementById('dog-bandage'),
+                    catFaceNormal: document.getElementById('cat-face-normal'),
+                    catFaceHurt: document.getElementById('cat-face-hurt'),
+                    dogFaceNormal: document.getElementById('dog-face-normal'),
+                    dogFaceHurt: document.getElementById('dog-face-hurt')
+                };
+            }
+
+            startGame() {
+                this.els.startScreen.style.display = 'none';
+                this.init();
+            }
+
+            init() {
+                this.state = 'START';
+                this.randomizeWind();
+                this.bindEvents();
+                this.updateToolUI();
+                this.updateHealthUI();
+                this.gameLoop();
+            }
+
+            bindEvents() {
+                const startCharge = (e) => {
+                    if (this.state !== 'START' || this.turn !== 'PLAYER') return;
+                    if (e.target.closest('button, div[id^="count"]')) return;
+                    
+                    e.preventDefault();
+                    this.state = 'CHARGING';
+                    this.els.powerContainer.classList.remove('opacity-0');
+                    this.power = 0;
+                };
+
+                const endCharge = (e) => {
+                    if (this.state !== 'CHARGING') return;
+                    e.preventDefault();
+                    this.firePlayerProjectile();
+                    this.state = 'ANIMATING';
+                    this.els.powerContainer.classList.add('opacity-0');
+                };
+
+                window.addEventListener('mousedown', startCharge);
+                window.addEventListener('mouseup', endCharge);
+                window.addEventListener('touchstart', startCharge, { passive: false });
+                window.addEventListener('touchend', endCharge, { passive: false });
+            }
+
+            toggleTool(type) {
+                if (this.turn !== 'PLAYER' || this.state !== 'START') return;
+                if (this.inventory[type] <= 0) return;
+
+                if (this.activeTool === type) {
+                    this.activeTool = null; 
+                } else {
+                    this.activeTool = type; 
+                }
+                this.updateToolUI();
+            }
+
+            useHeal() {
+                if (this.turn !== 'PLAYER' || this.state !== 'START') return;
+                if (this.inventory.heal <= 0) {
+                    console.log("No heal potions left.");
+                    return;
+                }
+                if (this.health.player >= 100) {
+                    console.log("Health is full.");
+                    return;
+                }
+
+                this.inventory.heal--;
+                this.health.player = Math.min(100, this.health.player + 30);
+                this.updateHealthUI();
+                this.updateToolUI();
+
+                this.showEffect(this.els.cat, "+30 HP", "text-green-500", false, true);
+                
+                // 補血不消耗回合
+            }
+
+            updateToolUI() {
+                ['bomb', 'double', 'heal'].forEach(type => {
+                    const btn = this.els.btns[type];
+                    const count = this.els.counts[type];
+                    
+                    count.innerText = this.inventory[type];
+
+                    if (this.activeTool === type) {
+                        btn.classList.add('selected');
+                    } else {
+                        btn.classList.remove('selected');
+                    }
+
+                    if (this.inventory[type] <= 0) {
+                        btn.classList.add('disabled');
+                        btn.classList.remove('selected');
+                        if(this.activeTool === type) this.activeTool = null;
+                    } else {
+                        btn.classList.remove('disabled');
+                    }
+                });
+            }
+
+            randomizeWind() {
+                this.wind = Math.floor(Math.random() * 21) - 10;
+                this.els.windValue.innerText = Math.abs(this.wind);
+                
+                const arrow = this.els.windArrow;
+                if (this.wind === 0) {
+                    arrow.innerHTML = '●';
+                    arrow.style.color = '#9ca3af';
+                    arrow.style.transform = 'rotate(0deg)';
+                } else {
+                    arrow.innerHTML = '➤';
+                    arrow.style.color = this.wind > 0 ? '#2563eb' : '#dc2626';
+                    arrow.style.transform = this.wind > 0 ? 'rotate(0deg)' : 'rotate(180deg)';
+                }
+            }
+
+            getLaunchParams(originEl, targetEl, powerPercent) {
+                const oRect = originEl.getBoundingClientRect();
+                const tRect = targetEl.getBoundingClientRect();
+                
+                const startX = oRect.left + oRect.width / 2;
+                const startY = window.innerHeight - oRect.bottom + oRect.height * 0.6;
+                
+                const targetX = tRect.left + tRect.width / 2;
+                const dx = Math.abs(targetX - startX);
+                const angle = 60 * (Math.PI / 180);
+
+                const baseVelocity = Math.sqrt((dx * GRAVITY) / Math.sin(2 * angle));
+                const maxVelocity = baseVelocity * 2;
+                
+                let velocityMag = maxVelocity * (powerPercent / 100);
+                const direction = startX < targetX ? 1 : -1; 
+                
+                let vx = velocityMag * Math.cos(angle) * direction;
+                let vy = velocityMag * Math.sin(angle);
+
+                vx += (this.wind * WIND_SCALE);
+
+                return { x: startX, y: startY, vx, vy };
+            }
+
+            firePlayerProjectile() {
+                let type = 'normal';
+                let isDouble = false;
+                let damageScale = 1;
+
+                if (this.activeTool === 'bomb') {
+                    type = 'bomb';
+                    damageScale = 2;
+                    this.inventory.bomb--;
+                } else if (this.activeTool === 'double') {
+                    isDouble = true;
+                    this.inventory.double--;
+                }
+                this.updateToolUI();
+                this.activeTool = null; 
+
+                const p1 = this.getLaunchParams(this.els.cat, this.els.dog, this.power);
+                this.projectiles.push(new Projectile(p1.x, p1.y, p1.vx, p1.vy, type, 'PLAYER', damageScale));
+
+                if (isDouble) {
+                    setTimeout(() => {
+                        const p2 = this.getLaunchParams(this.els.cat, this.els.dog, this.power * 0.95);
+                        this.projectiles.push(new Projectile(p2.x, p2.y, p2.vx, p2.vy, type, 'PLAYER', damageScale));
+                    }, 200);
+                }
+            }
+
+            cpuTurn() {
+                this.state = 'ENEMY_TURN';
+                setTimeout(() => {
+                    // AI 邏輯升級
+                    let targetPower = 50; 
+                    const windFactor = 0.8;
+                    const windCompensation = this.wind * windFactor; // CPU 方向 (右向左)，風向>0 (右) 是阻力，需加力
+                    const errorMargin = (Math.random() * 5) - 2.5; // 縮小誤差範圍
+                    
+                    let finalPower = Math.max(10, Math.min(100, targetPower + windCompensation + errorMargin));
+
+                    const p = this.getLaunchParams(this.els.dog, this.els.cat, finalPower);
+                    this.projectiles.push(new Projectile(p.x, p.y, p.vx, p.vy, 'normal', 'CPU', 1));
+                    this.state = 'ANIMATING';
+                }, 1500);
+            }
+
+            checkCollisions() {
+                let hitOccurred = false;
+                for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                    const p = this.projectiles[i];
+                    const status = p.update();
+
+                    if (status === 'MISS') {
+                        this.projectiles.splice(i, 1);
+                        continue;
+                    }
+
+                    const targetEl = p.owner === 'PLAYER' ? this.els.dog : this.els.cat;
+                    const tRect = targetEl.getBoundingClientRect();
+                    const pRect = p.getRect();
+
+                    const hit = !(pRect.right < tRect.left + 20 || 
+                                pRect.left > tRect.right - 20 || 
+                                pRect.bottom < tRect.top + 20 || 
+                                pRect.top > tRect.bottom - 10);
+
+                    if (hit) {
+                        this.applyDamage(p.owner === 'PLAYER' ? 'CPU' : 'PLAYER', p.damageScale, p.type === 'bomb');
+                        p.destroy();
+                        this.projectiles.splice(i, 1);
+                        hitOccurred = true;
+                    }
+                }
+                
+                // 如果所有子彈都落地或擊中，才進入換回合邏輯
+                if (this.projectiles.length === 0 && this.state === 'ANIMATING' && hitOccurred) {
+                    this.state = 'COOLDOWN'; // 進入冷卻期等待動畫
+                    setTimeout(() => this.switchTurn(), 1500);
+                } else if (this.projectiles.length === 0 && this.state === 'ANIMATING' && !hitOccurred) {
+                    // 沒打中但所有子彈都消失
+                    this.switchTurn();
+                }
+            }
+
+            applyDamage(target, scale, isBomb) {
+                const baseDamage = 20;
+                const damage = Math.floor(baseDamage * scale);
+                const element = target === 'CPU' ? this.els.dog : this.els.cat;
+                
+                if (target === 'CPU') {
+                    this.health.cpu = Math.max(0, this.health.cpu - damage);
+                } else {
+                    this.health.player = Math.max(0, this.health.player - damage);
+                }
+                
+                this.updateHealthUI();
+                this.showEffect(element, `-${damage}`, "text-red-600", isBomb, false);
+            }
+
+            showEffect(element, text, colorClass, heavy = false, isHeal = false) {
+                // 震動
+                element.classList.remove('shake-effect', 'heavy-shake');
+                void element.offsetWidth; 
+                element.classList.add(heavy ? 'heavy-shake' : 'shake-effect');
+                
+                // 表情與膠布 (傷害時才顯示)
+                if (!isHeal) {
+                    const type = element.id.includes('cat') ? 'cat' : 'dog';
+                    this.els[`${type}FaceNormal`].style.display = 'none';
+                    this.els[`${type}FaceHurt`].style.display = 'block';
+                    this.els[`${type}Bandage`].style.display = 'block';
+                }
+
+                // 飄字
+                const rect = element.getBoundingClientRect();
+                const floatText = document.createElement('div');
+                floatText.className = 'damage-text ' + colorClass + (isHeal ? ' heal-effect' : '');
+                floatText.innerText = text;
+                floatText.style.left = `${rect.left + rect.width/2 - 20}px`;
+                floatText.style.top = `${rect.top}px`;
+                if(heavy) floatText.style.fontSize = '3rem';
+                document.body.appendChild(floatText);
+
+                // 1.5秒後復原 (傷害效果)
+                if (!isHeal) {
+                    setTimeout(() => {
+                        element.classList.remove('shake-effect', 'heavy-shake');
+                        const type = element.id.includes('cat') ? 'cat' : 'dog';
+                        this.els[`${type}FaceNormal`].style.display = 'block';
+                        this.els[`${type}FaceHurt`].style.display = 'none';
+                        this.els[`${type}Bandage`].style.display = 'none';
+                    }, 1500);
+                }
+
+                // 移除飄字
+                setTimeout(() => {
+                    floatText.remove();
+                }, 1000);
+
+                // 檢查勝利
+                if (this.health.player <= 0 || this.health.cpu <= 0) {
+                    if (this.state !== 'GAME_OVER') {
+                        setTimeout(() => this.endGame(), 1000);
+                    }
+                }
+            }
+            
+            switchTurn() {
+                if (this.health.player > 0 && this.health.cpu > 0) {
+                    this.turn = this.turn === 'PLAYER' ? 'CPU' : 'PLAYER';
+                    this.randomizeWind();
+                    
+                    if (this.turn === 'PLAYER') {
+                        this.state = 'START';
+                    } else {
+                        this.cpuTurn();
+                    }
+                }
+            }
+
+
+            updateHealthUI() {
+                this.els.catHealth.style.width = `${this.health.player}%`;
+                this.els.dogHealth.style.width = `${this.health.cpu}%`;
+                this.els.catHpText.innerText = `${this.health.player}`;
+                this.els.dogHpText.innerText = `${this.health.cpu}`;
+            }
+
+            endGame() {
+                this.state = 'GAME_OVER';
+                this.projectiles.forEach(p => p.destroy());
+                this.projectiles = [];
+
+                const playerWin = this.health.player > 0;
+                this.els.modal.classList.remove('hidden');
+                this.els.modal.classList.add('flex');
+                
+                const titleEl = this.els.resultTitle;
+                const modalEl = this.els.modal.querySelector('div');
+
+                if (playerWin) {
+                    titleEl.innerText = "大獲全勝!";
+                    this.els.resultEmoji.innerText = "🐱👑";
+                    titleEl.classList.remove('text-red-600');
+                    titleEl.classList.add('text-blue-600');
+                    modalEl.classList.remove('border-red-400');
+                    modalEl.classList.add('border-blue-400');
+
+                } else {
+                    titleEl.innerText = "遺憾落敗...";
+                    this.els.resultEmoji.innerText = "🐶🦴";
+                    titleEl.classList.remove('text-blue-600');
+                    titleEl.classList.add('text-red-600');
+                    modalEl.classList.remove('border-blue-400');
+                    modalEl.classList.add('border-red-400');
+                }
+            }
+
+            resetGame() {
+                this.turn = 'PLAYER';
+                this.health = { player: 100, cpu: 100 };
+                this.inventory = { bomb: 2, double: 2, heal: 2 };
+                this.activeTool = null;
+                this.els.modal.classList.add('hidden');
+                this.els.modal.classList.remove('flex');
+                
+                // 重置角色視覺
+                this.els.catBandage.style.display = 'none';
+                this.els.dogBandage.style.display = 'none';
+                this.els.catFaceNormal.style.display = 'block';
+                this.els.catFaceHurt.style.display = 'none';
+                this.els.dogFaceNormal.style.display = 'block';
+                this.els.dogFaceHurt.style.display = 'none';
+
+                this.updateHealthUI();
+                this.updateToolUI();
+                this.init();
+            }
+
+            gameLoop() {
+                // 蓄力邏輯
+                if (this.state === 'CHARGING') {
+                    this.power += CHARGE_SPEED * this.chargeDirection;
+                    if (this.power >= 100) { this.power = 100; this.chargeDirection = -1; }
+                    else if (this.power <= 0) { this.power = 0; this.chargeDirection = 1; }
+                    this.els.powerBar.style.width = `${this.power}%`;
+                }
+
+                // 投擲物動畫與碰撞檢測
+                if (this.projectiles.length > 0 && this.state === 'ANIMATING') {
+                    this.checkCollisions();
+                }
+
+                // 確保在動畫結束後換人
+                if (this.projectiles.length === 0 && this.state === 'ANIMATING') {
+                    this.switchTurn();
+                }
+
+                if (this.state !== 'GAME_OVER') {
+                    requestAnimationFrame(() => this.gameLoop());
+                }
+            }
+        }
+
+        window.onload = () => {
+            // 確保在 DOM 準備好之後才提取 SVG 資源
+            const template = document.getElementById('svg-assets-template');
+            if (template) {
+                SVG_ASSETS.fishBone = template.content.querySelector('#fish-bone').outerHTML;
+                SVG_ASSETS.dogBone = template.content.querySelector('#dog-bone').outerHTML;
+                SVG_ASSETS.bomb = template.content.querySelector('#bomb').outerHTML;
+            }
+            window.game = new CatVsDogGame();
+        };
+
+    </script>
+</body>
+</html>
